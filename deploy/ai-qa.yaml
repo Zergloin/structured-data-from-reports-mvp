@@ -1,0 +1,12 @@
+services:
+  worker:
+    volumes:
+      - "${AI_TEST_TOKENIZER}:/model:ro"
+      - "./server:/app/server:ro"
+  dispatcher:
+    volumes: ["./server:/app/server:ro"]
+  api:
+    volumes: ["./server:/app/server:ro"]
+  web_app:
+    volumes:
+      - "./web/dist:/usr/share/nginx/html:ro"

@@ -1,0 +1,144 @@
+name: iso-reports
+x-api: &api
+  DATABASE_URL: postgresql+psycopg://iso_api:${API_PASS}@database/iso
+  AWS_ACCESS_KEY_ID: ${API_KEY}
+  AWS_SECRET_ACCESS_KEY: ${API_SECRET}
+  S3_URL: http://files:3900
+  BROKER_URL: amqp://iso:${MQ_PASS}@rabbit:5672//
+  SYSTEM_TOKEN: ${SYSTEM_TOKEN}
+  MODEL_MODE: ${MODEL_MODE:-real}
+  MODEL_NAME: ${MODEL_NAME}
+  MODEL_CHOICES: ${MODEL_CHOICES:-}
+  MODEL_CONTEXT: ${MODEL_CONTEXT:-32768}
+  MODEL_OUTPUT: ${MODEL_OUTPUT:-4096}
+  ANALYTICS_MODE: ${ANALYTICS_MODE:-real}
+  RECONCILE: ${RECONCILE:-0}
+  ORIGIN: https://localhost:${PORT:-443}
+x-runtime: &runtime
+  image: ${APP_IMAGE:-iso-reports-app:1.0}
+  restart: unless-stopped
+services:
+  database:
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    environment: {POSTGRES_PASSWORD: "${DB_PASS}", POSTGRES_DB: iso}
+    networks: [sql]
+    volumes: [pg:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-d","iso"]
+      interval: 3s
+      retries: 20
+  rabbit:
+    image: rabbitmq:4.1.4-alpine
+    environment: {RABBITMQ_DEFAULT_USER: iso, RABBITMQ_DEFAULT_PASS: "${MQ_PASS}"}
+    hostname: rabbit
+    networks: [mq]
+    volumes: [queue:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      interval: 5s
+      retries: 20
+  files:
+    image: dxflrs/garage:v2.1.0
+    networks: [objects]
+    volumes: [".local/garage.toml:/etc/garage.toml:ro","objects:/var/lib/garage"]
+  migrate:
+    image: ${APP_IMAGE:-iso-reports-app:1.0}
+    profiles: [init]
+    command: sh -c 'alembic upgrade head && python -m server.bootstrap'
+    networks: [sql]
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${DB_PASS}@database/iso
+      MODEL_MODE: ${MODEL_MODE:-real}
+      SEED_PROFILE: ${SEED_PROFILE:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      API_PASS: ${API_PASS}
+      WORK_PASS: ${WORK_PASS}
+  api:
+    <<: *runtime
+    build: .
+    networks: [sql,objects,front,mq,external]
+    environment: *api
+  dispatcher:
+    <<: *runtime
+    command: python -m server.dispatch
+    networks: [sql,mq]
+    environment:
+      DATABASE_URL: postgresql+psycopg://iso_api:${API_PASS}@database/iso
+      BROKER_URL: amqp://iso:${MQ_PASS}@rabbit:5672//
+  worker:
+    volumes: [".local/model:/model:ro"]
+    <<: *runtime
+    command: celery -A server.tasks worker -Q extraction --concurrency=2 --loglevel=WARNING
+    networks: [sql,objects,mq,external]
+    environment:
+      DATABASE_URL: postgresql+psycopg://iso_worker:${WORK_PASS}@database/iso
+      BROKER_URL: amqp://iso:${MQ_PASS}@rabbit:5672//
+      S3_URL: http://files:3900
+      AWS_ACCESS_KEY_ID: ${WORK_KEY}
+      AWS_SECRET_ACCESS_KEY: ${WORK_SECRET}
+      MODEL_URL: ${MODEL_URL}
+      MODEL_MODE: ${MODEL_MODE:-real}
+      MODEL_NAME: ${MODEL_NAME}
+      MODEL_CHOICES: ${MODEL_CHOICES:-}
+      MODEL_CONTEXT: ${MODEL_CONTEXT:-32768}
+      MODEL_OUTPUT: ${MODEL_OUTPUT:-4096}
+      MODEL_PRICES: ${MODEL_PRICES:-}
+      MODEL_TOKEN: ${MODEL_TOKEN}
+      MODEL_VERIFY_TLS: ${MODEL_VERIFY_TLS:-1}
+      MODEL_CA_FILE: ${MODEL_CA_FILE:-}
+  integration:
+    <<: *runtime
+    command: celery -A server.tasks worker -Q integration --concurrency=1 --loglevel=WARNING
+    networks: [mq,edge,external]
+    volumes: [".local/cert.pem:/cert.pem:ro"]
+    environment:
+      BROKER_URL: amqp://iso:${MQ_PASS}@rabbit:5672//
+      SYSTEM_URL: https://web_app/api/system
+      SYSTEM_TOKEN: ${SYSTEM_TOKEN}
+      CA_FILE: /cert.pem
+      ANALYTICS_URL: ${ANALYTICS_URL}
+      ANALYTICS_TOKEN: ${ANALYTICS_TOKEN}
+      ARCHIVE_URL: ${ARCHIVE_URL}
+      ARCHIVE_TOKEN: ${ARCHIVE_TOKEN}
+  lint:
+    profiles: [test]
+    build: {context: ., dockerfile: deploy/typecheck.Dockerfile}
+    volumes: ["./server:/app/server:ro","./deploy/mypy.ini:/app/mypy.ini:ro"]
+    command: mypy --strict
+  verify:
+    image: ${APP_IMAGE:-iso-reports-app:1.0}
+    profiles: [test]
+    networks: [front]
+    environment:
+      SEED_PROFILE: ${SEED_PROFILE:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      ORIGIN: https://localhost:${PORT:-443}
+    volumes: ["./tests:/app/tests:ro"]
+    command: python -m tests.scenario
+  browser:
+    profiles: [test]
+    image: mcr.microsoft.com/playwright:v1.61.0-noble
+    network_mode: service:web_app
+    environment:
+      SEED_PROFILE: ${SEED_PROFILE:-demo}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+    volumes: ["./web:/work","./docs/screens:/screens"]
+    working_dir: /work
+    command: node browser.cjs
+  web_app:
+    build: {context: web, dockerfile: Dockerfile.static}
+    depends_on: [api]
+    ports: ["127.0.0.1:${PORT:-443}:443"]
+    networks: [edge,front]
+    volumes: ["./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro",".local/cert.pem:/etc/iso/cert.pem:ro",".local/key.pem:/etc/iso/key.pem:ro"]
+networks:
+  sql: {internal: true}
+  objects: {internal: true}
+  mq: {internal: true}
+  front: {internal: true}
+  edge: {}
+  external: {}
+volumes:
+  pg: {}
+  queue: {}
+  objects: {}
