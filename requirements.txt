@@ -1,0 +1,15 @@
+fastapi==0.168.3
+uvicorn==0.58.0
+pydantic==2.14.4
+SQLAlchemy==2.0.58
+alembic==1.20.1
+psycopg[binary]==3.3.10
+python-multipart==0.0.37
+cryptography==51.0.1
+jsonschema[format-nongpl]==4.26.0
+celery==5.7.0
+httpx==0.28.1
+boto3==1.45.5
+tiktoken==0.14.0
+tokenizers==0.22.2
+docling-slim[format-docx,format-pdf-pypdfium2,convert-core]==2.159.1
