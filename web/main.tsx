@@ -147,7 +147,18 @@ function App() {
       : null;
   const p = r?.p,
     roles: string[] = p?.roles || [];
-  const roleScope = roles.join();
+  // A grant unrelated to an open, still-authorized form must not discard edits.
+  // Shared pages refresh their role-specific content when permissions change.
+  const roleScope =
+    r &&
+    !task &&
+    (["schema", "review", "exports"].includes(r.page) ||
+      (r.page === "admin" && r.q.get("tab") === "roles") ||
+      (r.q.has("new") &&
+        roles.includes("analyst") &&
+        ["works", "people"].includes(r.page)))
+      ? r.page
+      : roles.join();
   const ctl = useMemo(
     () => new AbortController(),
     [p?.id, user?.id, user?.csrf, roleScope],
@@ -239,6 +250,59 @@ function App() {
       window.removeEventListener("expired", logout);
     };
   }, []);
+  useEffect(() => {
+    if (!user || user.must_change_password) return;
+    let alive = true;
+    let sequence = 0;
+    async function refresh(passive = false) {
+      const current = ++sequence;
+      const active = () => alive && current === sequence;
+      try {
+        if (passive) {
+          const snapshot = await request({ csrf: user?.csrf }, "/auth/access");
+          if (
+            !active() ||
+            (snapshot.id === user?.id &&
+              JSON.stringify(snapshot.projects) ===
+                JSON.stringify(user?.projects))
+          )
+            return;
+        }
+        const a = await request({ csrf: user?.csrf }, "/auth/me");
+        if (!active()) return;
+        if (
+          a.id !== user?.id ||
+          a.csrf !== user?.csrf ||
+          JSON.stringify(a.projects) !== JSON.stringify(user?.projects)
+        ) {
+          prompt(null);
+          set(a);
+          flash("Роли в проектах изменились. Список разделов обновлён.");
+        } else if (
+          JSON.stringify(a.summaries) !== JSON.stringify(user?.summaries)
+        ) {
+          set(a);
+        }
+      } catch (e) {
+        if (active() && !passive) fail(e as Error);
+      }
+    }
+    const now = () => refresh();
+    const poll = () => {
+      if (!document.hidden) void refresh(true);
+    };
+    const timer = window.setInterval(poll, 5000);
+    document.addEventListener("visibilitychange", poll);
+    window.addEventListener("accesschange", now);
+    window.addEventListener("focus", now);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("accesschange", now);
+      window.removeEventListener("focus", now);
+    };
+  }, [user]);
   useEffect(() => {
     expand(false);
     window.scrollTo(0, 0);
@@ -430,6 +494,9 @@ function App() {
                     <select
                       aria-label="Проект"
                       title="Выбрать проект"
+                      onFocus={() =>
+                        window.dispatchEvent(new Event("accesschange"))
+                      }
                       value={p.id}
                       onChange={(e) =>
                         visit("/projects/" + e.target.value + "/overview")
