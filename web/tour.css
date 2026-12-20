@@ -1,0 +1,138 @@
+.tour-trigger,
+.tour button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--accent);
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+}
+.tour-trigger {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.tour-trigger svg {
+  width: 23px;
+  height: 23px;
+}
+.tour-trigger:hover,
+.tour button:hover {
+  background: var(--tint);
+}
+.tour-trigger:focus-visible,
+.tour button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tour {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.tour::backdrop {
+  background: transparent;
+}
+.tour-ring {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 11px;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 5px #5587d9,
+    0 0 0 200vmax rgb(10 20 40 / 58%);
+}
+.tour-card {
+  position: absolute;
+  width: min(350px, calc(100% - 24px));
+  border-radius: 16px;
+  padding: 18px 20px 19px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 10px 38px #09173238,
+    0 0 0 1px var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tour-card h2 {
+  margin: 10px 0 6px;
+  line-height: 1.28;
+}
+.tour-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  padding-right: 26px;
+}
+.tour .tour-close {
+  position: absolute;
+  right: 9px;
+  top: 8px;
+  padding: 0;
+  width: 36px;
+  color: var(--soft);
+}
+.tour-close svg {
+  width: 19px;
+  height: 19px;
+}
+.tour-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 18px 0 0 -10px;
+}
+.tour .tour-next {
+  background: var(--main);
+  color: white;
+  gap: 10px;
+  min-width: 100px;
+}
+.tour .tour-next:hover {
+  background: #294f8b;
+}
+.tour-next span {
+  font-size: 17px;
+}
+.tour-progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--tint);
+}
+.tour-progress div {
+  height: 100%;
+  background: var(--accent);
+}
+@media (max-height: 500px) {
+  .tour-card {
+    padding: 12px 16px;
+  }
+  .tour-controls {
+    margin-top: 8px;
+  }
+  .tour .tour-close {
+    top: 3px;
+  }
+}

@@ -1,3 +1,4 @@
+import { AssistShell } from "./assistant";
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -10,65 +11,16 @@ import {
   createTheme,
 } from "@mui/material";
 import { Row, Context, Save, request, labels, fail, B, flash } from "./core";
+import { RoleList } from "./roles";
+import { Schema, Documents, Admin } from "./setup";
+import { JobCard } from "./jobCard";
+import { Review } from "./review";
+import { Registry, Exports } from "./registry";
 import { Glyph, useAppearance } from "./appearance";
 import "./style.css";
+import { Tour } from "./tour";
 
-const paths: Record<string, string> = {
-  overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
-  works: "M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M10 12v2h4v-2",
-  people:
-    "M15 20v-2a6 5 0 0 0-12 0v2 M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M16 4q6 3 0 7 M17 14q5 1 4 6",
-  schema: "M3 4h18v16H3z M3 9h18 M3 14h18 M11 9v11",
-  documents: "M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4",
-  review: "M20 12v8H4V4h12 M9 11l3 3 9-10",
-  records: "M4 5h16M4 12h16M4 19h16 M4 3v4 M4 10v4 M4 17v4",
-  exports: "M12 3v12 M7 10l5 5 5-5 M4 15v5h16v-5",
-  admin: "M3 6h6m4 0h8M3 17h11m4 0h3 M9 4h4v4H9z M14 15h4v4h-4z",
-};
-function Icon({ name }: { name: string }) {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinejoin="round"
-      strokeLinecap="round"
-      aria-hidden
-    >
-      <path d={paths[name]} />
-    </svg>
-  );
-}
-
-const descriptions = {
-  admin:
-    "Управляет доступом, проверяет подключения и повторяет задания после сбоя.",
-  analyst:
-    "Ведёт справочники, публикует схемы и анализирует принятые результаты.",
-  operator: "Регистрирует документы, запускает обработку и следит за её ходом.",
-  expert:
-    "Сверяет данные с оригиналом, исправляет, принимает или отклоняет их.",
-  consumer: "Сравнивает принятые результаты, создаёт и передаёт выгрузки.",
-};
-const order = Object.keys(descriptions) as (keyof typeof descriptions)[];
-function RoleList({ roles }: { roles: string[] }) {
-  if (!roles.length) return <span className="muted">Нет доступа</span>;
-  return (
-    <span className="role-list">
-      {order
-        .filter((key) => roles.includes(key))
-        .map((key) => (
-          <span className="role-name" key={key}>
-            {labels[key]}
-          </span>
-        ))}
-    </span>
-  );
-}
-
+import { Overview, Works, People, Icon } from "./project";
 const pages: Record<string, string> = {
   overview: "Обзор проекта",
   works: "Работы",
@@ -514,7 +466,16 @@ function App() {
               {user.mode === "demo" && (
                 <span className="tag amber">Демо · синтетическая модель</span>
               )}
-              <div className="header-tools">{mode}</div>
+              <div className="header-tools">
+                {p && r && (
+                  <Tour
+                    key={[user.id, r.path, roles.join()].join(":")}
+                    page={task ? "task" : r.page}
+                    roles={roles}
+                  />
+                )}
+                {mode}
+              </div>
             </header>
             {r && p ? (
               <Context.Provider
@@ -532,51 +493,47 @@ function App() {
                   signal: ctl.signal,
                 }}
               >
-                <main
-                  key={[user.id, p.id, roleScope, r.page, r.id, task].join(":")}
+                <AssistShell
+                  identity={user.id}
+                  projectName={p.name}
+                  task={task}
                 >
-                  <h1>{pages[r.page]}</h1>
-                  {r.page === "overview" ? (
-                    <>
-                      <p>{user.summaries[p.id]}</p>
-                      <section>
-                        <h2>Мои роли в проекте</h2>
-                        {order
-                          .filter((key) => roles.includes(key))
-                          .map((key) => (
-                            <p key={key}>
-                              <strong>{labels[key]}</strong> ·{" "}
-                              {descriptions[key]}
-                            </p>
-                          ))}
-                      </section>
-                      {r.menus.length > 1 && (
-                        <section>
-                          <h2>Доступные разделы</h2>
-                          <div className="actions">
-                            {r.menus
-                              .filter((key) => key !== "overview")
-                              .map((key) => (
-                                <B key={key} on={() => go(key)}>
-                                  {pages[key]}
-                                </B>
-                              ))}
-                          </div>
-                        </section>
-                      )}
-                    </>
-                  ) : (
-                    <section>
-                      <p>
-                        Раздел «{pages[r.page]}» пока не подключён в этой
-                        сборке.
-                      </p>
-                      <div className="actions">
-                        <B on={() => go("overview")}>К обзору проекта</B>
-                      </div>
-                    </section>
-                  )}
-                </main>
+                  <main
+                    key={[user.id, p.id, roleScope, r.page, r.id, task].join(
+                      ":",
+                    )}
+                  >
+                    {task ? (
+                      <JobCard task={task} />
+                    ) : r.page === "overview" ? (
+                      <Overview />
+                    ) : r.page === "works" ? (
+                      <Works />
+                    ) : r.page === "people" ? (
+                      <People />
+                    ) : r.page === "schema" ? (
+                      <Schema />
+                    ) : r.page === "documents" ? (
+                      <Documents models={user.models} />
+                    ) : r.page === "review" ? (
+                      <Review models={user.models} />
+                    ) : r.page === "records" ? (
+                      <Registry
+                        consumer={roles.includes("consumer")}
+                        show={(id) => go("exports/" + id)}
+                      />
+                    ) : r.page === "exports" ? (
+                      <Exports
+                        id={r.id}
+                        choose={(id) => go("exports/" + id)}
+                        back={() => go("records")}
+                        mode={user.analytics}
+                      />
+                    ) : (
+                      <Admin userId={user.id} projectName={p.name} />
+                    )}
+                  </main>
+                </AssistShell>
               </Context.Provider>
             ) : (
               <main>

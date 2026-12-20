@@ -56,12 +56,22 @@ const { chromium } = require("playwright"),
           logged = false;
           return r.fulfill({ json: {} });
         }
-        if (k === "/api/auth/me")
+        if (k === "/api/auth/me" || k === "/api/auth/access")
           return r.fulfill({
             status: logged ? 200 : 401,
             json: logged ? user : { message: "Войдите" },
           });
+        if (k === "/api/overview")
+          return r.fulfill({
+            json: {
+              works: 0, people: 0, records: 0, waiting_review: 0,
+              recent: [], waiting: [], snapshots: [], queue: [], jobs: [],
+            },
+          });
+        if (["/api/schemas", "/api/drafts", "/api/unresolved", "/api/projects/P1/work-items"].includes(k))
+          return r.fulfill({ json: [] });
         if (k.startsWith("/api/")) {
+          console.error("Unexpected request", k);
           errors.push(k);
           return r.abort();
         }
@@ -91,7 +101,7 @@ const { chromium } = require("playwright"),
       assert.equal(await p.locator("[data-section=admin]").count(), 1);
       if (width < 600) await btn("Меню разделов").click();
       await p.locator('[data-section="schema"]').click();
-      await header("Схемы");
+      await header("Схема результатов работ");
       await p.goBack();
       await header("Обзор проекта");
       await btn("Тёмная тема").click();
@@ -111,9 +121,9 @@ const { chromium } = require("playwright"),
       await p.waitForURL("**/projects/P2/overview");
       await p.goto("https://localhost/projects/P2/admin");
       await p.waitForURL("**/projects/P2/overview");
-      await p.goto("https://localhost/projects/P2/review/demo?x=1");
-      await header("Проверка");
-      assert.ok(p.url().endsWith("/review/demo?x=1"));
+      await p.goto("https://localhost/projects/P2/review?state=awaiting_review");
+      await header("Проверка черновиков");
+      assert.ok(p.url().endsWith("/review?state=awaiting_review"));
       user.projects = areas.slice(0, 1);
       await p.reload();
       await p.waitForURL("**/projects/P1/overview");
