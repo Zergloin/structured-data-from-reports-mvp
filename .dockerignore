@@ -1,0 +1,7 @@
+*
+!requirements.lock
+!server
+!migrations
+!alembic.ini
+!tests
+**/__pycache__
